@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Amer Karim — Unit Circle Explorer</title>
+<style>
+:root{--bg:#0f1117;--card:#171a23;--line:#2a2f3d;--txt:#e8eaf0;--dim:#9aa3b5;--acc:#4da3ff;--good:#4ade80}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:26px 20px 8px;max-width:920px;margin:0 auto}
+h1{font-size:22px;margin:0 0 6px}
+header p{color:var(--dim);margin:0;font-size:14px}
+main{max-width:920px;margin:0 auto;padding:10px 20px 40px;display:grid;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.card h2{font-size:16px;margin:0 0 4px}
+.hint{color:var(--dim);font-size:13px;margin:0 0 12px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-top:10px}
+label{display:flex;flex-direction:column;font-size:13px;color:var(--dim);gap:4px}
+input,select{background:#0d1017;border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:8px 10px;font-size:15px}
+input[type=range]{width:100%;padding:0}
+input[type=number]{width:120px}
+button{background:var(--acc);color:#08101c;border:0;border-radius:8px;padding:9px 16px;font-weight:600;cursor:pointer}
+canvas{width:100%;max-width:460px;background:#0d1017;border:1px solid var(--line);border-radius:10px;display:block;margin:12px auto}
+.out{margin-top:12px;font-size:15px}
+.out table{border-collapse:collapse;width:100%}
+.out td{padding:5px 8px;border-bottom:1px solid var(--line)}
+.out td:first-child{color:var(--dim);width:44%}
+.err{color:#ff8a8a}
+footer{max-width:920px;margin:0 auto;padding:0 20px 30px;color:var(--dim);font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Unit Circle Explorer</h1>
+  <p>Drag the angle and watch the point, the sine and cosine legs, the signs and the quadrant change together. Built for the Egyptian Thanawiya trigonometry course by Amer Karim.</p>
+</header>
+<main>
+  <section class="card">
+    <h2>1. The angle</h2>
+    <p class="hint">Slide the angle, or type one. Negative and large angles are wrapped into 0° to 360°.</p>
+    <div class="row">
+      <label style="flex:1 1 100%">Angle in degrees<input id="ang" type="range" min="0" max="360" step="1" value="60"></label>
+    </div>
+    <div class="row">
+      <label>Exact angle<input id="deg" type="number" value="60" step="any"></label>
+      <button id="btnShow">Show it</button>
+      <button id="btnIdent">Check sin²+cos²</button>
+    </div>
+    <canvas id="cv" width="440" height="440"></canvas>
+    <div class="out" id="outShow"></div>
+    <div class="out" id="outIdent"></div>
+  </section>
+  <section class="card">
+    <h2>2. Where is the angle?</h2>
+    <p class="hint">Every angle in 0° to 360° that gives a chosen sine or cosine.</p>
+    <div class="row">
+      <label>Function
+        <select id="fn">
+          <option value="sin">sin</option>
+          <option value="cos">cos</option>
+        </select>
+      </label>
+      <label>Value<input id="val" type="number" value="0.5" step="0.01"></label>
+      <button id="btnAngles">Find angles</button>
+    </div>
+    <div class="out" id="outAngles"></div>
+  </section>
+  <section class="card">
+    <h2>3. The curve</h2>
+    <p class="hint">The same function drawn from 0° to 360°, with your angle marked on it.</p>
+    <div class="row">
+      <label>Curve
+        <select id="curve">
+          <option value="sin">y = sin x</option>
+          <option value="cos">y = cos x</option>
+        </select>
+      </label>
+      <button id="btnCurve">Draw the curve</button>
+    </div>
+    <div class="out" id="outCurve"></div>
+  </section>
+</main>
+<footer>Amer Karim · unit circle tool · drawn on a canvas, nothing is sent anywhere.</footer>
+<script src="lib.js"></script>
+<script>
+function $(id){ return document.getElementById(id); }
+function fmt(v, dp){
+  if (v === null || v === undefined || !isFinite(v)) return '—';
+  var p = Math.pow(10, dp === undefined ? 4 : dp), r = Math.round(v * p) / p;
+  if (Object.is(r, -0)) r = 0;
+  return String(r);
+}
+function table(el, pairs){
+  var h = '<table>';
+  for (var i = 0; i < pairs.length; i++) h += '<tr><td>' + pairs[i][0] + '</td><td>' + pairs[i][1] + '</td></tr>';
+  el.innerHTML = h + '</table>';
+}
+function fail(el, m){ el.innerHTML = '<span class="err">' + m + '</span>'; }
+
+function drawCircle(d){
+  var cv = $('cv'), ctx = cv.getContext ? cv.getContext('2d') : null;
+  if (!ctx) return;
+  var cx = cv.width / 2, cy = cv.height / 2, R = Math.min(cx, cy) - 46;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.strokeStyle = '#2a2f3d'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(cv.width, cy); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, cv.height); ctx.stroke();
+  ctx.strokeStyle = '#9aa3b5';
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.2832); ctx.stroke();
+  var p = CircleLib.point(d);
+  var px = cx + p.x * R, py = cy - p.y * R;
+  ctx.strokeStyle = '#4da3ff'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(px, py); ctx.stroke();
+  ctx.strokeStyle = '#4ade80';
+  ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px, cy); ctx.stroke();
+  ctx.strokeStyle = '#fbbf24';
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(px, cy); ctx.stroke();
+  ctx.fillStyle = '#4ade80';
+  ctx.beginPath(); ctx.arc(px, py, 5, 0, 6.2832); ctx.fill();
+  ctx.font = '12px sans-serif'; ctx.fillStyle = '#9aa3b5';
+  ctx.fillText('cos', (cx + px) / 2, cy + 16);
+  ctx.fillText('sin', px + 6, (cy + py) / 2);
+  ctx.fillText('(1, 0)', cx + R + 4, cy + 14);
+  ctx.fillText('(0, 1)', cx + 6, cy - R - 6);
+  return { px: px, py: py };
+}
+function showInfo(d){
+  var i = CircleLib.info(d);
+  drawCircle(d);
+  table($('outShow'), [
+    ['Angle used', fmt(i.deg, 2) + '° (' + fmt(i.rad, 4) + ' rad)'],
+    ['Point on the circle', '(' + fmt(i.cos) + ', ' + fmt(i.sin) + ')'],
+    ['sin', fmt(i.sin)],
+    ['cos', fmt(i.cos)],
+    ['tan', i.tan === null ? 'undefined (cos is zero)' : fmt(i.tan)],
+    ['Quadrant', i.quadrant === 0 ? 'on an axis' : 'Q' + i.quadrant],
+    ['Signs', 'sin ' + i.signs.sin + ', cos ' + i.signs.cos]
+  ]);
+}
+$('ang').oninput = function(){ $('deg').value = $('ang').value; showInfo(parseFloat($('ang').value)); };
+$('btnShow').onclick = function(){
+  var d = parseFloat($('deg').value);
+  if (!isFinite(d)) { fail($('outShow'), 'Enter the angle as a number.'); return; }
+  $('ang').value = String(CircleLib.norm(d));
+  showInfo(d);
+};
+$('btnIdent').onclick = function(){
+  var d = parseFloat($('deg').value);
+  if (!isFinite(d)) { fail($('outIdent'), 'Enter the angle first.'); return; }
+  var r = CircleLib.identityCheck(d);
+  table($('outIdent'), [
+    ['sin² + cos² at ' + fmt(CircleLib.norm(d), 2) + '°', fmt(r.value, 10)],
+    ['Verdict', Math.abs(r.value - 1) < 1e-9 ? '<span style="color:#4ade80">exactly 1, as the identity says</span>' : 'off by ' + fmt(Math.abs(r.value - 1), 12)]
+  ]);
+};
+$('btnAngles').onclick = function(){
+  var fn = $('fn').value, k = parseFloat($('val').value);
+  if (!isFinite(k)) { fail($('outAngles'), 'Enter the value as a number.'); return; }
+  var a = CircleLib.anglesFor(fn, k);
+  if (!a.length) { fail($('outAngles'), 'No angle has ' + fn + ' = ' + k + ': the value must be between −1 and 1.'); return; }
+  table($('outAngles'), [
+    ['Function', fn + ' x = ' + k],
+    ['Angles in 0° to 360°', a.map(function (v) { return fmt(v, 2) + '°'; }).join(' , ')],
+    ['How many', String(a.length)]
+  ]);
+};
+$('btnCurve').onclick = function(){
+  var fn = $('curve').value;
+  var pts = CircleLib.sample(fn, 72);
+  var cv = $('cv'), ctx = cv.getContext ? cv.getContext('2d') : null;
+  if (!ctx) { fail($('outCurve'), 'This browser cannot draw the canvas.'); return; }
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  var pad = 40, w = cv.width - 2 * pad, h = cv.height - 2 * pad;
+  ctx.strokeStyle = '#2a2f3d';
+  ctx.beginPath(); ctx.moveTo(pad, pad + h / 2); ctx.lineTo(pad + w, pad + h / 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(pad, pad); ctx.lineTo(pad, pad + h); ctx.stroke();
+  ctx.strokeStyle = '#4da3ff'; ctx.lineWidth = 2; ctx.beginPath();
+  for (var i = 0; i < pts.length; i++) {
+    var px = pad + w * pts[i].d / 360, py = pad + h / 2 - (h / 2) * pts[i].v;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  var d = CircleLib.norm(parseFloat($('deg').value) || 0);
+  var v = fn === 'sin' ? Math.sin(CircleLib.rad(d)) : Math.cos(CircleLib.rad(d));
+  ctx.fillStyle = '#4ade80';
+  ctx.beginPath(); ctx.arc(pad + w * d / 360, pad + h / 2 - (h / 2) * v, 5, 0, 6.2832); ctx.fill();
+  ctx.font = '12px sans-serif'; ctx.fillStyle = '#9aa3b5';
+  ctx.fillText('0°', pad - 6, pad + h + 16); ctx.fillText('360°', pad + w - 18, pad + h + 16);
+  ctx.fillText('1', 12, pad + 6); ctx.fillText('−1', 8, pad + h + 4);
+  table($('outCurve'), [
+    ['Curve', 'y = ' + fn + ' x'],
+    ['Your angle', fmt(d, 2) + '°'],
+    ['Value there', fmt(v)],
+    ['Maximum', '1 at ' + (fn === 'sin' ? '90°' : '0°')],
+    ['Minimum', '−1 at ' + (fn === 'sin' ? '270°' : '180°')]
+  ]);
+};
+showInfo(60);
+</script>
+</body>
+</html>
